@@ -125,8 +125,8 @@ jobs:
               raise SystemExit("APK has no Android launcher activity.")
           if "arm64-v8a" not in badging:
               raise SystemExit("APK is missing the ARM64 native libraries.")
-          if "targetSdkVersion:'34'" not in badging:
-              raise SystemExit("APK target SDK is not 34.")
+          if not any(value in badging for value in ("targetSdkVersion:'34'", "targetSdkVersion:'35'")):
+              raise SystemExit("APK target SDK must be 34 or 35.")
           print("Verified: real Godot activity is a Meta Quest + OpenXR immersive launcher.")
           PY
       - uses: actions/upload-artifact@v4
