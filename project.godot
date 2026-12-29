@@ -1,0 +1,31 @@
+; Canopy Climb - Meta Quest OpenXR starter
+; Built with Godot 4.6.0. OpenXR auto-start is enabled for standalone headsets.
+config_version=5
+
+[application]
+config/name="Canopy Climb"
+config/description="A small forest movement tester for Meta Quest using OpenXR."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.6", "GL Compatibility")
+config/version="0.2.1"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/handheld/orientation=1
+
+[physics]
+3d/default_gravity=9.8
+common/physics_ticks_per_second=72
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=1
+environment/defaults/default_clear_color=Color(0.42, 0.67, 0.79, 1)
+
+[xr]
+openxr/enabled=true
+openxr/startup_alert=false
+shaders/enabled=true
