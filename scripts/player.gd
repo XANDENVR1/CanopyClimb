@@ -160,7 +160,7 @@ func _hand_touches_surface(previous_position: Vector3, current_position: Vector3
 	# Sample the whole hand path so a quick push cannot skip through a thin
 	# collision surface between physics frames.
 	for fraction in [0.0, 0.25, 0.5, 0.75, 1.0]:
-		var sample_position: Vector3 = previous_position.lerp(current_position, fraction)
+		var sample_position: Vector3 = previous_position.lerp(current_position, float(fraction))
 		if _hand_overlaps_surface(sample_position):
 			return true
 	return false
