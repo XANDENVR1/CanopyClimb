@@ -26,7 +26,9 @@ anti_aliasing/quality/msaa_3d=1
 environment/defaults/default_clear_color=Color(0.16, 0.43, 0.88, 1)
 
 [xr]
-openxr/enabled=true
-openxr/startup_alert=true
+; This project uses the OpenGL Compatibility renderer. Initialize OpenXR
+; from main.gd at runtime instead of forcing early engine-start initialization.
+openxr/enabled=false
+openxr/startup_alert=false
 openxr/extensions/hand_tracking=false
 shaders/enabled=true
