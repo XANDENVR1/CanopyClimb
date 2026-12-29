@@ -76,12 +76,32 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose build/CanopyClimb-Quest.apk
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/CanopyClimb-Quest.apk | tee build/apk-badging.txt
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump xmltree build/CanopyClimb-Quest.apk AndroidManifest.xml | tee build/manifest-tree.txt
-          grep -q "com.oculus.intent.category.VR" build/manifest-tree.txt
-          grep -q "org.khronos.openxr.intent.category.IMMERSIVE_HMD" build/manifest-tree.txt
-          grep -q "com.oculus.supportedDevices" build/manifest-tree.txt
-          grep -q "application-isGame" build/apk-badging.txt
-          grep -q "launchable-activity" build/apk-badging.txt
-          grep -q "arm64-v8a" build/apk-badging.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          tree = Path("build/manifest-tree.txt").read_text()
+          badging = Path("build/apk-badging.txt").read_text()
+          if "E: activity (" not in tree:
+              raise SystemExit("No real Android activity was found in the APK manifest.")
+          real_activity = tree.split("E: activity (", 1)[1].split("E: activity-alias", 1)[0]
+          required = [
+              "com.oculus.intent.category.VR",
+              "org.khronos.openxr.intent.category.IMMERSIVE_HMD",
+              "android.intent.category.LAUNCHER",
+              "android.hardware.vr.headtracking",
+              "com.oculus.supportedDevices",
+              "android:isGame",
+          ]
+          missing = [item for item in required if item not in (real_activity + tree)]
+          if missing:
+              raise SystemExit("APK manifest is missing required Quest entries: " + ", ".join(missing))
+          if "launchable-activity" not in badging:
+              raise SystemExit("APK has no Android launcher activity.")
+          if "arm64-v8a" not in badging:
+              raise SystemExit("APK is missing the ARM64 native libraries.")
+          if "targetSdkVersion:'34'" not in badging:
+              raise SystemExit("APK target SDK is not 34.")
+          print("Verified: real Godot activity is a Meta Quest + OpenXR immersive launcher.")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: CanopyClimb-Quest-Immersive-OpenXR-APK
