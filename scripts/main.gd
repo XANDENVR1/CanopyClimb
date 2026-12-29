@@ -4,33 +4,47 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 
 var _openxr_interface: XRInterface
 var _player: CharacterBody3D
+var _xr_start_error := ""
 
 
 func _ready() -> void:
-	print("Canopy Climb: starting immersive scene.")
-	if not _start_openxr():
-		push_error("Canopy Climb could not start OpenXR. Check Quest runtime and headset state.")
-		get_tree().quit()
-		return
+	print("Canopy Climb: starting scene.")
+	var xr_started := _start_openxr()
 
 	_create_environment()
 	_create_ground()
-	_create_player()
-	print("Canopy Climb: world created; waiting for tracked hands.")
+	_create_player(xr_started)
+
+	if xr_started:
+		print("Canopy Climb: immersive world created; waiting for tracked controllers.")
+	else:
+		_show_xr_fallback_message()
+		print("Canopy Climb: preview mode started because OpenXR did not initialize.")
 
 
 func _start_openxr() -> bool:
 	_openxr_interface = XRServer.find_interface("OpenXR")
 	if _openxr_interface == null:
-		push_error("OpenXR interface was not found.")
+		_xr_start_error = "The OpenXR interface is missing from this application."
+		push_error(_xr_start_error)
+		get_viewport().use_xr = false
 		return false
 
-	# OpenXR is normally initialized by the project setting before the main
-	# scene loads. Keep a runtime initialization fallback for development.
+	# This project uses the OpenGL Compatibility renderer. Godot permits
+	# OpenXR to be initialized at runtime for non-Vulkan renderers.
 	if not _openxr_interface.is_initialized():
+		print("Canopy Climb: initializing OpenXR at runtime.")
 		if not _openxr_interface.initialize():
-			push_error("OpenXR initialization returned false.")
+			_xr_start_error = "OpenXR initialization failed on this headset."
+			push_error(_xr_start_error)
+			get_viewport().use_xr = false
 			return false
+
+	if not _openxr_interface.is_initialized():
+		_xr_start_error = "OpenXR returned without entering the initialized state."
+		push_error(_xr_start_error)
+		get_viewport().use_xr = false
+		return false
 
 	XRServer.primary_interface = _openxr_interface
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -82,9 +96,25 @@ func _create_ground() -> void:
 	ground.add_child(floor_collision)
 
 
-func _create_player() -> void:
+func _create_player(xr_active: bool) -> void:
 	_player = PLAYER_SCENE.instantiate() as CharacterBody3D
 	_player.name = "Player"
 	_player.position = Vector3.ZERO
 	add_child(_player)
-	_player.call("set_xr_enabled", true)
+	_player.call("set_xr_enabled", xr_active)
+
+
+func _show_xr_fallback_message() -> void:
+	var overlay := CanvasLayer.new()
+	overlay.name = "XRStartupDiagnostic"
+	add_child(overlay)
+
+	var message := Label.new()
+	message.name = "StartupMessage"
+	message.position = Vector2(28.0, 28.0)
+	message.size = Vector2(1180.0, 220.0)
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.add_theme_font_size_override("font_size", 28)
+	message.add_theme_color_override("font_color", Color(1.0, 0.92, 0.55, 1.0))
+	message.text = "Canopy Climb opened in preview mode.\nOpenXR did not start, so headset tracking is not active.\n" + _xr_start_error
+	overlay.add_child(message)
