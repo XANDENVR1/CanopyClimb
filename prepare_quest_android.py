@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Configure the real Godot activity as the native immersive Meta Quest launcher."""
+"""Patch all Godot Android source-set manifests for an immersive Quest launcher."""
 from pathlib import Path
 import os
 import sys
@@ -23,102 +23,92 @@ def ensure_category(intent_filter: ET.Element, category_name: str) -> None:
         ET.SubElement(intent_filter, "category", {A + "name": category_name})
 
 
-def patch_manifest() -> Path:
-    manifests = sorted(ROOT.rglob("AndroidManifest.xml"))
-    if not manifests:
-        raise RuntimeError(f"No AndroidManifest.xml found under {ROOT}")
-    preferred = [p for p in manifests if p.as_posix().endswith("/app/src/main/AndroidManifest.xml")]
-    if not preferred:
-        preferred = [p for p in manifests if p.as_posix().endswith("/src/main/AndroidManifest.xml")]
-    manifest = preferred[0] if preferred else manifests[0]
+def has_main_launcher(alias: ET.Element) -> bool:
+    for intent_filter in alias.findall("intent-filter"):
+        actions = {node.get(A + "name") for node in intent_filter.findall("action")}
+        categories = {node.get(A + "name") for node in intent_filter.findall("category")}
+        if MAIN_ACTION in actions and LAUNCHER_CATEGORY in categories:
+            return True
+    return False
 
+
+def patch_one_manifest(manifest: Path) -> bool:
     parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
     tree = ET.parse(manifest, parser=parser)
     root = tree.getroot()
     application = root.find("application")
     if application is None:
-        raise RuntimeError(f"Android manifest has no <application>: {manifest}")
+        return False
 
-    # Godot 4.6's template places MAIN/LAUNCHER on an activity-alias.
-    # Resolve its target, then make the actual Godot Activity the sole launcher.
     aliases = application.findall("activity-alias")
-    target_name = None
-    launcher_alias = None
-    for alias in aliases:
-        for intent_filter in alias.findall("intent-filter"):
-            actions = {node.get(A + "name") for node in intent_filter.findall("action")}
-            categories = {node.get(A + "name") for node in intent_filter.findall("category")}
-            if MAIN_ACTION in actions and LAUNCHER_CATEGORY in categories:
-                launcher_alias = alias
-                target_name = alias.get(A + "targetActivity")
-                break
-        if launcher_alias is not None:
-            break
+    launcher_alias = next((a for a in aliases if has_main_launcher(a)), None)
+    target_name = launcher_alias.get(A + "targetActivity") if launcher_alias is not None else None
 
     activities = application.findall("activity")
     target_activity = next(
-        (node for node in activities if node.get(A + "name") == target_name),
+        (node for node in activities if target_name and node.get(A + "name") == target_name),
         None,
-    ) if target_name else None
-
+    )
     if target_activity is None:
-        # Support templates where the real activity is already the launcher.
+        # In a source-set overlay the alias can refer to an Activity in src/main.
+        # Patch the Activity when present; otherwise remove the overlay alias so
+        # the patched real Activity from src/main remains the only launcher.
         for activity in activities:
-            for intent_filter in activity.findall("intent-filter"):
-                actions = {node.get(A + "name") for node in intent_filter.findall("action")}
-                if MAIN_ACTION in actions:
-                    target_activity = activity
-                    break
-            if target_activity is not None:
+            if any(
+                MAIN_ACTION in {a.get(A + "name") for a in intent.findall("action")}
+                for intent in activity.findall("intent-filter")
+            ):
+                target_activity = activity
                 break
 
-    if target_activity is None:
-        names = [f"{node.tag}:{node.get(A + 'name')}" for node in list(application)
-                 if node.tag in ("activity", "activity-alias")]
-        raise RuntimeError(f"Could not find the real Godot MAIN activity. Found: {names}")
+    if target_activity is not None:
+        main_filter = next(
+            (
+                intent
+                for intent in target_activity.findall("intent-filter")
+                if MAIN_ACTION in {a.get(A + "name") for a in intent.findall("action")}
+            ),
+            None,
+        )
+        if main_filter is None:
+            main_filter = ET.SubElement(target_activity, "intent-filter")
+            ET.SubElement(main_filter, "action", {A + "name": MAIN_ACTION})
 
-    # Keep any explicit label/icon from the alias when promoting its target.
-    if launcher_alias is not None:
-        for attr in ("label", "icon", "roundIcon", "enabled"):
-            if launcher_alias.get(A + attr) is not None and target_activity.get(A + attr) is None:
-                target_activity.set(A + attr, launcher_alias.get(A + attr))
+        for category in (
+            DEFAULT_CATEGORY,
+            LAUNCHER_CATEGORY,
+            QUEST_VR_CATEGORY,
+            OPENXR_HMD_CATEGORY,
+        ):
+            ensure_category(main_filter, category)
 
-    main_filter = None
-    for intent_filter in target_activity.findall("intent-filter"):
-        actions = {node.get(A + "name") for node in intent_filter.findall("action")}
-        if MAIN_ACTION in actions:
-            main_filter = intent_filter
-            break
-    if main_filter is None:
-        main_filter = ET.SubElement(target_activity, "intent-filter")
-        ET.SubElement(main_filter, "action", {A + "name": MAIN_ACTION})
+        target_activity.set(A + "exported", "true")
+        target_activity.set(A + "screenOrientation", "landscape")
+        target_activity.set(A + "launchMode", "singleTask")
+        target_activity.set(A + "resizeableActivity", "false")
+        target_activity.set(A + "excludeFromRecents", "true")
+        target_activity.set(A + "theme", "@android:style/Theme.Black.NoTitleBar.Fullscreen")
+        target_activity.set(
+            A + "configChanges",
+            "density|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|uiMode",
+        )
+        print(f"Quest immersive Activity: {target_activity.get(A + 'name')!r} in {manifest}")
+    elif launcher_alias is None:
+        # This source-set manifest has no launcher declaration to override.
+        return False
 
-    # Meta requires the VR category on the actual exported Activity's launcher filter.
-    ensure_category(main_filter, DEFAULT_CATEGORY)
-    ensure_category(main_filter, LAUNCHER_CATEGORY)
-    ensure_category(main_filter, QUEST_VR_CATEGORY)
-    ensure_category(main_filter, OPENXR_HMD_CATEGORY)
-
-    target_activity.set(A + "exported", "true")
-    target_activity.set(A + "screenOrientation", "landscape")
-    target_activity.set(A + "launchMode", "singleTask")
-    target_activity.set(A + "resizeableActivity", "false")
-    target_activity.set(A + "excludeFromRecents", "true")
-    target_activity.set(A + "theme", "@android:style/Theme.Black.NoTitleBar.Fullscreen")
-    target_activity.set(
-        A + "configChanges",
-        "density|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|uiMode",
-    )
-
-    # The alias is no longer needed: the real Godot Activity is now the sole launcher.
     if launcher_alias is not None:
         application.remove(launcher_alias)
+        print(f"Removed overriding launcher alias from {manifest}")
 
     application.set(A + "isGame", "true")
     application.set(A + "appCategory", "game")
     meta = next(
-        (m for m in application.findall("meta-data")
-         if m.get(A + "name") == "com.oculus.supportedDevices"),
+        (
+            item
+            for item in application.findall("meta-data")
+            if item.get(A + "name") == "com.oculus.supportedDevices"
+        ),
         None,
     )
     if meta is None:
@@ -127,13 +117,17 @@ def patch_manifest() -> Path:
     meta.set(A + "value", "quest2")
 
     feature = next(
-        (f for f in root.findall("uses-feature")
-         if f.get(A + "name") == "android.hardware.vr.headtracking"),
+        (
+            item
+            for item in root.findall("uses-feature")
+            if item.get(A + "name") == "android.hardware.vr.headtracking"
+        ),
         None,
     )
     if feature is None:
         feature = ET.Element("uses-feature")
-        root.insert(list(root).index(application), feature)
+        insert_at = list(root).index(application)
+        root.insert(insert_at, feature)
     feature.set(A + "name", "android.hardware.vr.headtracking")
     feature.set(A + "required", "true")
     feature.set(A + "version", "1")
@@ -143,16 +137,35 @@ def patch_manifest() -> Path:
     except AttributeError:
         pass
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
-    print(f"Quest immersive Activity: {target_activity.get(A + 'name')!r}")
-    print(f"Quest VR launcher category added: {QUEST_VR_CATEGORY}")
-    print(f"Patched manifest: {manifest}")
-    return manifest
+    return True
 
 
 def main() -> None:
     if not ROOT.is_dir():
         raise RuntimeError(f"Godot Android template folder not found: {ROOT}")
-    patch_manifest()
+
+    # Godot generates src/debug after its first export. It can override
+    # src/main at manifest-merge time, so patch every source-set manifest.
+    manifests = sorted(
+        path
+        for path in ROOT.rglob("AndroidManifest.xml")
+        if path.parent.parent.name == "src"
+    )
+    if not manifests:
+        manifests = sorted(ROOT.rglob("AndroidManifest.xml"))
+    if not manifests:
+        raise RuntimeError(f"No AndroidManifest.xml found under {ROOT}")
+
+    patched = []
+    for manifest in manifests:
+        if patch_one_manifest(manifest):
+            patched.append(manifest)
+    if not patched:
+        raise RuntimeError(f"No Android source-set manifest could be patched under {ROOT}")
+
+    print(f"Quest VR launcher category added: {QUEST_VR_CATEGORY}")
+    for manifest in patched:
+        print(f"Patched manifest: {manifest}")
 
 
 if __name__ == "__main__":
