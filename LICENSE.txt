@@ -1,0 +1,5 @@
+Canopy Climb starter project
+
+Copyright (c) 2026.
+
+Permission is granted to use, copy, modify, and distribute this original starter project for personal and educational game development. This project is an unofficial fan-game prototype and is not affiliated with or endorsed by Gorilla Tag, Another Axiom, Meta, or Godot Engine. Godot Engine is distributed under its own license.
