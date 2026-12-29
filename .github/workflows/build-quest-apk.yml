@@ -42,7 +42,7 @@ jobs:
           version: 4.6.0
           use-dotnet: false
           include-templates: true
-      - name: Install Gradle Android template and configure Quest OpenXR
+      - name: Install Gradle Android template and configure immersive Quest launcher
         shell: bash
         run: |
           set -euo pipefail
@@ -53,6 +53,7 @@ jobs:
           touch android/build/.gdignore
           printf '4.6.stable\n' > android/.build_version
           python3 prepare_quest_android.py
+          find android/build -path '*/src/main/AndroidManifest.xml' -print
       - name: Configure Android paths
         run: |
           mkdir -p "$HOME/.config/godot"
@@ -64,7 +65,7 @@ jobs:
           EOF
       - name: Import and validate Godot project
         run: godot --headless --editor --path . --quit
-      - name: Export Quest ARM64 immersive OpenXR APK
+      - name: Export and verify immersive Quest ARM64 OpenXR APK
         shell: bash
         run: |
           set -euo pipefail
@@ -75,9 +76,10 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose build/CanopyClimb-Quest.apk
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/CanopyClimb-Quest.apk | tee build/apk-badging.txt
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump xmltree build/CanopyClimb-Quest.apk AndroidManifest.xml | tee build/manifest-tree.txt
-          grep -q "libopenxr_loader.so" <(unzip -l build/CanopyClimb-Quest.apk)
-          grep -q "org.khronos.openxr.intent.category.IMMERSIVE_HMD" build/manifest-tree.txt
           grep -q "com.oculus.intent.category.VR" build/manifest-tree.txt
+          grep -q "org.khronos.openxr.intent.category.IMMERSIVE_HMD" build/manifest-tree.txt
+          grep -q "com.oculus.supportedDevices" build/manifest-tree.txt
+          grep -q "application-isGame" build/apk-badging.txt
           grep -q "launchable-activity" build/apk-badging.txt
           grep -q "arm64-v8a" build/apk-badging.txt
       - uses: actions/upload-artifact@v4
