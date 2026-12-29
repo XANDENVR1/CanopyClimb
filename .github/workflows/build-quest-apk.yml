@@ -75,7 +75,11 @@ jobs:
           python3 prepare_quest_android.py
           test -x android/build/gradlew
           (cd android/build && ./gradlew --no-daemon assembleDebug)
-          APK_PATH="$(find android/build -type f -path '*/build/outputs/apk/debug/*.apk' | sort | tail -n 1)"
+          find android/build -type f -name '*.apk' -print | tee build/gradle-apks.txt
+          APK_PATH="$(find android/build -type f -path '*/build/outputs/apk/standard/debug/*.apk' -print -quit)"
+          if [ -z "$APK_PATH" ]; then
+            APK_PATH="$(find android/build -type f -path '*/build/outputs/apk/debug/*.apk' -print -quit)"
+          fi
           test -n "$APK_PATH"
           test -s "$APK_PATH"
           cp "$APK_PATH" build/CanopyClimb-Quest.apk
