@@ -82,7 +82,22 @@ jobs:
           fi
           test -n "$APK_PATH"
           test -s "$APK_PATH"
-          cp "$APK_PATH" build/CanopyClimb-Quest.apk
+          cp "$APK_PATH" build/CanopyClimb-Quest-unsigned.apk
+          test -s build/CanopyClimb-Quest-unsigned.apk
+          # Gradle's generated flavor output is unsigned in this export template;
+          # sign the final APK explicitly for installation on the Quest.
+          keytool -genkeypair -noprompt \
+            -keystore build/canopyclimb-debug.keystore \
+            -storepass changeit -keypass changeit \
+            -alias canopyclimb \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Canopy Climb, OU=Development, O=Canopy Climb, L=Seattle, ST=Washington, C=US"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" sign \
+            --ks build/canopyclimb-debug.keystore \
+            --ks-key-alias canopyclimb \
+            --ks-pass pass:changeit --key-pass pass:changeit \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out build/CanopyClimb-Quest.apk build/CanopyClimb-Quest-unsigned.apk
           test -s build/CanopyClimb-Quest.apk
           unzip -t build/CanopyClimb-Quest.apk
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose build/CanopyClimb-Quest.apk
