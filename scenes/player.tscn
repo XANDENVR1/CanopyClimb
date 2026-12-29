@@ -1,0 +1,44 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.27
+height = 1.7
+
+[sub_resource type="SphereMesh" id="SphereMesh_hand"]
+radius = 0.085
+height = 0.17
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_player")
+
+[node name="BodyCollision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.85, 0)
+shape = SubResource("CapsuleShape3D_player")
+
+[node name="XROrigin3D" type="XROrigin3D" parent="."]
+
+[node name="XRCamera3D" type="XRCamera3D" parent="XROrigin3D"]
+position = Vector3(0, 1.65, 0)
+current = true
+
+[node name="LeftHand" type="XRController3D" parent="XROrigin3D"]
+position = Vector3(-0.3, 1.1, -0.45)
+tracker = &"left_hand"
+pose = &"grip"
+show_when_tracked = true
+
+[node name="HandVisual" type="MeshInstance3D" parent="XROrigin3D/LeftHand"]
+mesh = SubResource("SphereMesh_hand")
+
+[node name="RightHand" type="XRController3D" parent="XROrigin3D"]
+position = Vector3(0.3, 1.1, -0.45)
+tracker = &"right_hand"
+pose = &"grip"
+show_when_tracked = true
+
+[node name="HandVisual" type="MeshInstance3D" parent="XROrigin3D/RightHand"]
+mesh = SubResource("SphereMesh_hand")
